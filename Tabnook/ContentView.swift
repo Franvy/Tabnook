@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var presentedSheet: PresentedSheet?
     @State private var isApplying = false
     @State private var isFillingMissingIcons = false
+    @State private var contentSize = CGSize(width: 720, height: 520)
     @AppStorage("backgroundOpacity") private var backgroundOpacity: Double = 0.5
 
     var body: some View {
@@ -74,6 +75,11 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.25), value: store.transientInfo?.id)
             .navigationTitle("Tabnook")
             .frame(minWidth: 720, minHeight: 520)
+            .onGeometryChange(for: CGSize.self) { proxy in
+                proxy.size
+            } action: { newSize in
+                contentSize = newSize
+            }
             .task(id: diagnosticScopeKey) {
                 store.updateDiagnosticScope(bookmarks: store.favoriteBookmarks)
             }
@@ -90,11 +96,8 @@ struct ContentView: View {
                 case .folder(let folder):
                     FavoriteFolderView(
                         folder: folder,
+                        maximumSize: folderSheetMaximumSize,
                         editingBookmarkID: $selectedBookmarkID
-                    )
-                    .frame(
-                        maxWidth: .infinity,
-                        maxHeight: .infinity
                     )
 
                 case .diagnostics(let report):
@@ -114,6 +117,13 @@ struct ContentView: View {
                     Text(store.transientError?.message ?? "")
                 }
             )
+    }
+
+    private var folderSheetMaximumSize: CGSize {
+        CGSize(
+            width: max(1, contentSize.width - 32),
+            height: max(1, contentSize.height - 32)
+        )
     }
 
     private var transientErrorBinding: Binding<Bool> {

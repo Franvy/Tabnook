@@ -10,6 +10,7 @@ import SwiftUI
 struct FavoriteFolderView: View {
     let folder: FavoriteFolder
     let path: String
+    let maximumSize: CGSize
     
     @Binding var editingBookmarkID: FavoriteBookmark.ID?
     
@@ -21,10 +22,12 @@ struct FavoriteFolderView: View {
     init(
         folder: FavoriteFolder,
         path: String? = nil,
+        maximumSize: CGSize,
         editingBookmarkID: Binding<FavoriteBookmark.ID?>
     ) {
         self.folder = folder
         self.path = path ?? folder.title
+        self.maximumSize = maximumSize
         self._editingBookmarkID = editingBookmarkID
     }
     
@@ -33,8 +36,10 @@ struct FavoriteFolderView: View {
             currentFolderContent
         }
         .frame(
-            minWidth: 620,
-            minHeight: 420,
+            minWidth: min(620, maximumSize.width),
+            maxWidth: maximumSize.width,
+            minHeight: min(420, maximumSize.height),
+            maxHeight: maximumSize.height,
             alignment: .top
         )
         .sheet(item: $presentedBookmark) { bookmark in
