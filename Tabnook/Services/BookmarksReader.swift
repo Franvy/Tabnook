@@ -349,15 +349,26 @@ struct BookmarksReader {
         guard
             child["WebBookmarkType"] as? String == "WebBookmarkTypeLeaf",
             let urlString = child["URLString"] as? String,
-            let parsed = URL(string: urlString),
-            let rawHost = parsed.host,
-            !rawHost.isEmpty
+            let parsed = URL(string: urlString)
         else {
             return nil
         }
 
-        let title = extractTitle(from: child) ?? fallbackTitle(for: rawHost)
-        let md5 = md5Hex(rawHost)
+        let cacheKey: String
+        let defaultTitle: String
+
+        if let rawHost = parsed.host, !rawHost.isEmpty {
+            cacheKey = rawHost
+            defaultTitle = fallbackTitle(for: rawHost)
+        } else if parsed.isFileURL {
+            cacheKey = urlString
+            defaultTitle = parsed.deletingPathExtension().lastPathComponent
+        } else {
+            return nil
+        }
+
+        let title = extractTitle(from: child) ?? defaultTitle
+        let md5 = md5Hex(cacheKey)
 
         let fallbackIDBase = fallbackBookmarkIDBase(
             urlString: urlString,
@@ -374,7 +385,7 @@ struct BookmarksReader {
                 fallbackOccurrence: occurrence
             ),
             urlString: urlString,
-            host: rawHost,
+            host: cacheKey,
             title: title,
             md5: md5,
             iconURL: paths.iconURL(forMD5: md5),
