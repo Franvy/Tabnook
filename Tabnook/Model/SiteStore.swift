@@ -498,6 +498,13 @@ final class SiteStore {
         let service = OnlineIconService()
 
         for bookmark in favoriteBookmarks {
+            guard
+                let websiteURL = URL(string: bookmark.urlString),
+                !websiteURL.isFileURL
+            else {
+                continue
+            }
+
             let site = site(for: bookmark)
 
             guard !hasStoredIcon(
@@ -511,7 +518,7 @@ final class SiteStore {
                 var applied = false
 
                 for try await result in service.stream(
-                    websiteURL: URL(string: bookmark.urlString)!
+                    websiteURL: websiteURL
                 ) {
                     acceptDrop(
                         data: result.data,
@@ -524,7 +531,7 @@ final class SiteStore {
 
                 if applied {
                     transientInfo = TransientInfo(
-                        message: "Filled icon for \(bookmark.host)"
+                        message: "Filled icon for \(bookmark.title)"
                     )
                 }
             } catch {

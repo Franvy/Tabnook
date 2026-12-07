@@ -43,14 +43,17 @@ struct SiteDetailView: View {
                     styleSection
                     replaceSection
 
-                    OnlineIconSuggestionsView(
-                        site: site,
-                        store: store,
-                        websiteURL: URL(string: bookmark.urlString) ?? site.iconURL,
-                        onIconApplied: {
-                            iconRefreshID = UUID()
-                        }
-                    )
+                    if let websiteURL = URL(string: bookmark.urlString),
+                       !websiteURL.isFileURL {
+                        OnlineIconSuggestionsView(
+                            site: site,
+                            store: store,
+                            websiteURL: websiteURL,
+                            onIconApplied: {
+                                iconRefreshID = UUID()
+                            }
+                        )
+                    }
 
                     advancedSection
                 }
@@ -93,7 +96,7 @@ struct SiteDetailView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 nameField
-                Text(site.host)
+                Text(bookmarkDisplayAddress)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
@@ -102,6 +105,13 @@ struct SiteDetailView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var bookmarkDisplayAddress: String {
+        guard let url = URL(string: bookmark.urlString), url.isFileURL else {
+            return site.host
+        }
+        return url.path
     }
 
     private var displayName: String {
