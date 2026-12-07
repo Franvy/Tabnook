@@ -57,7 +57,7 @@ struct Site: Identifiable, Hashable, Sendable {
 
     var styleMeaningText: String {
         if let interpretedStyle {
-            return "\(interpretedStyle.debugName) / \(interpretedStyle.localizedLabel)"
+            return "\(interpretedStyle.debugName) / \(String(localized: interpretedStyle.localizedLabel))"
         }
 
         if rawStyleValue != nil {

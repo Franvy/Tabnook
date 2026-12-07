@@ -62,6 +62,16 @@ struct FavoriteFolderCell: View {
         .help(folder.title)
     }
     
+    private var previewOuterPadding: CGFloat {
+        max(4, (SiteGridCell.iconBoxSize * 0.075).rounded())
+    }
+
+    private var previewGridSpacing: CGFloat { 2 }
+
+    private var previewTileSize: CGFloat {
+        floor((SiteGridCell.iconBoxSize - previewOuterPadding * 2 - previewGridSpacing * 2) / 3)
+    }
+
     @ViewBuilder
     private var previewIcon: some View {
         if previewBookmarks.isEmpty {
@@ -70,20 +80,20 @@ struct FavoriteFolderCell: View {
                 backgroundColor: .clear
             ) {
                 Image(systemName: "folder.fill")
-                    .font(.system(size: 44))
+                    .font(.system(size: SiteGridCell.iconBoxSize * 0.55))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.secondary)
             }
         } else {
-            ZStack(alignment: .topTrailing) {
+            ZStack(alignment: .center) {
                 RoundedRectangle(
-                    cornerRadius: 12,
+                    cornerRadius: IconBoxGeometry.cornerRadius(for: SiteGridCell.iconBoxSize),
                     style: .continuous
                 )
                 .fill(.clear)
                 .overlay {
                     RoundedRectangle(
-                        cornerRadius: 12,
+                        cornerRadius: IconBoxGeometry.cornerRadius(for: SiteGridCell.iconBoxSize),
                         style: .continuous
                     )
                     .stroke(
@@ -95,33 +105,33 @@ struct FavoriteFolderCell: View {
                 LazyVGrid(
                     columns: Array(
                         repeating: GridItem(
-                            .fixed(22),
-                            spacing: 2
+                            .fixed(previewTileSize),
+                            spacing: previewGridSpacing
                         ),
                         count: 3
                     ),
-                    spacing: 2
+                    spacing: previewGridSpacing
                 ) {
                     ForEach(0..<9, id: \.self) { index in
                         if index < previewBookmarks.count {
                             FolderPreviewIcon(
-                                bookmark: previewBookmarks[index]
+                                bookmark: previewBookmarks[index],
+                                size: previewTileSize
                             )
                         } else {
                             Color.clear
                                 .frame(
-                                    width: 22,
-                                    height: 22
+                                    width: previewTileSize,
+                                    height: previewTileSize
                                 )
                         }
                     }
                 }
-                .padding(6)
+                .padding(previewOuterPadding)
             }
             .frame(
                 width: SiteGridCell.iconBoxSize,
-                height: SiteGridCell.iconBoxSize,
-                alignment: .topTrailing
+                height: SiteGridCell.iconBoxSize
             )
         }
     }
@@ -129,14 +139,24 @@ struct FavoriteFolderCell: View {
 
 private struct FolderPreviewIcon: View {
     let bookmark: FavoriteBookmark
+    let size: CGFloat
 
     @Environment(SiteStore.self) private var store
+    @Environment(\.displayScale) private var displayScale
 
     @State private var image: CGImage?
 
+    private var iconURL: URL {
+        store.site(for: bookmark).iconURL
+    }
+
+    private var loadKey: String {
+        "\(iconURL.path)#\(store.iconVersion.uuidString)"
+    }
+
     var body: some View {
         StandardIconBox(
-            size: 20,
+            size: size,
             backgroundColor: .clear
         ) {
             if let image {
@@ -150,25 +170,32 @@ private struct FolderPreviewIcon: View {
                 .scaledToFill()
             } else {
                 Image(systemName: "globe")
-                    .font(.system(size: 9))
+                    .font(.system(size: max(8, size * 0.45)))
                     .foregroundStyle(.secondary)
             }
         }
-        .task {
-            loadImage()
+        .task(id: loadKey) {
+            await loadImage()
         }
     }
-    
-    private func loadImage() {
-        let url = store.site(for: bookmark).iconURL
+
+    private func loadImage() async {
+        let url = iconURL
 
         guard FileManager.default.fileExists(atPath: url.path) else {
+            image = nil
             return
         }
 
-        image = IconImageProcessor.makeThumbnail(
-            at: url,
-            maxPixelSize: 64
-        )
+        let pixelSize = IconImageProcessor.displayMaxPixelSize(for: size, scale: displayScale)
+        let thumbnail = await Task.detached(priority: .userInitiated) {
+            IconImageProcessor.makeThumbnail(
+                at: url,
+                maxPixelSize: pixelSize
+            )
+        }.value
+
+        guard !Task.isCancelled else { return }
+        image = thumbnail
     }
 }

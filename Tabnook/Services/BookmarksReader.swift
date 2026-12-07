@@ -223,6 +223,7 @@ struct BookmarksReader {
         var rootItems: [FavoriteFolderItem] = []
         var subfolderCount = 0
         var fallbackIDOccurrences: [String: Int] = [:]
+        var folderIDOccurrences: [String: Int] = [:]
         
         for (index, child) in children.enumerated() {
             let type = child["WebBookmarkType"] as? String
@@ -232,8 +233,11 @@ struct BookmarksReader {
 
                 if let folder = parseFolder(
                     child,
+                    index: index,
+                    parentPath: "",
                     paths: paths,
-                    fallbackIDOccurrences: &fallbackIDOccurrences
+                    fallbackIDOccurrences: &fallbackIDOccurrences,
+                    folderIDOccurrences: &folderIDOccurrences
                 ) {
                     rootItems.append(
                         .folder(folder)
@@ -294,26 +298,41 @@ struct BookmarksReader {
     
     private static func parseFolder(
         _ node: [String: Any],
+        index: Int,
+        parentPath: String,
         paths: SafariPaths,
-        fallbackIDOccurrences: inout [String: Int]
+        fallbackIDOccurrences: inout [String: Int],
+        folderIDOccurrences: inout [String: Int]
     ) -> FavoriteFolder? {
-        guard
-            let title = node["Title"] as? String,
-            let children = node["Children"] as? [[String: Any]]
-        else {
+        guard let title = node["Title"] as? String else {
             return nil
+        }
+
+        let children = (node["Children"] as? [[String: Any]]) ?? []
+        let folderPath = parentPath.isEmpty ? title : "\(parentPath)/\(title)"
+
+        let folderID: String
+        if let uuid = node["WebBookmarkUUID"] as? String, !uuid.isEmpty {
+            folderID = "folder:\(uuid)"
+        } else {
+            let occurrence = folderIDOccurrences[folderPath, default: 0]
+            folderIDOccurrences[folderPath] = occurrence + 1
+            folderID = "folder:\(folderPath)#\(occurrence)"
         }
 
         var items: [FavoriteFolderItem] = []
 
-        for (index, child) in children.enumerated() {
+        for (childIndex, child) in children.enumerated() {
             let type = child["WebBookmarkType"] as? String
 
             if type == "WebBookmarkTypeList",
                let folder = parseFolder(
                     child,
+                    index: childIndex,
+                    parentPath: folderPath,
                     paths: paths,
-                    fallbackIDOccurrences: &fallbackIDOccurrences
+                    fallbackIDOccurrences: &fallbackIDOccurrences,
+                    folderIDOccurrences: &folderIDOccurrences
                ) {
                 items.append(.folder(folder))
                 continue
@@ -321,7 +340,7 @@ struct BookmarksReader {
 
             guard let bookmark = parseBookmark(
                 child,
-                index: index,
+                index: childIndex,
                 paths: paths,
                 fallbackIDOccurrences: &fallbackIDOccurrences
             )
@@ -333,10 +352,10 @@ struct BookmarksReader {
         }
 
         return FavoriteFolder(
-            id: "folder:\(title)",
+            id: folderID,
             title: title,
             items: items,
-            bookmarksBarIndex: 0
+            bookmarksBarIndex: index
         )
     }
     

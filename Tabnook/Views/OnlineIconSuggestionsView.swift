@@ -16,6 +16,7 @@ struct OnlineIconSuggestionsView: View {
 
     @State private var results: [OnlineIconResult] = []
     @State private var isSearching = false
+    @State private var hasSearched = false
     @State private var errorMessage: String?
 
     var body: some View {
@@ -37,10 +38,10 @@ struct OnlineIconSuggestionsView: View {
                         width: 64,
                         height: 64
                     )
-            }
-
-            if results.isEmpty && !isSearching && errorMessage == nil {
-                ProgressView()
+            } else if hasSearched && results.isEmpty && errorMessage == nil {
+                Text("No online icons found.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             LazyVGrid(
@@ -82,17 +83,15 @@ struct OnlineIconSuggestionsView: View {
                 }
             }
         }
-        .task {
+        .task(id: websiteURL) {
             await searchAutomatically()
         }
     }
 
     private func searchAutomatically() async {
-        guard results.isEmpty else {
-            return
-        }
-
+        results = []
         isSearching = true
+        hasSearched = false
         errorMessage = nil
 
         do {
@@ -108,9 +107,13 @@ struct OnlineIconSuggestionsView: View {
             }
 
             isSearching = false
+            hasSearched = true
+        } catch is CancellationError {
+            isSearching = false
         } catch {
             errorMessage = error.localizedDescription
             isSearching = false
+            hasSearched = true
         }
     }
 }

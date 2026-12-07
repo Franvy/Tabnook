@@ -68,6 +68,31 @@ final class SiteStore {
     private var pendingRenames: [FavoriteBookmark.ID: (bookmark: FavoriteBookmark, title: String)] = [:]
     private var renamePersistTask: Task<Void, Never>?
     
+    func bookmark(withID id: FavoriteBookmark.ID) -> FavoriteBookmark? {
+        favoriteBookmarks.first(where: { $0.id == id })
+    }
+
+    func folder(withID id: FavoriteFolder.ID) -> FavoriteFolder? {
+        Self.findFolder(withID: id, in: favoriteFolderItems)
+    }
+
+    private static func findFolder(
+        withID id: FavoriteFolder.ID,
+        in items: [FavoriteFolderItem]
+    ) -> FavoriteFolder? {
+        for item in items {
+            if case .folder(let folder) = item {
+                if folder.id == id {
+                    return folder
+                }
+                if let nested = findFolder(withID: id, in: folder.items) {
+                    return nested
+                }
+            }
+        }
+        return nil
+    }
+
     func site(for bookmark: FavoriteBookmark) -> Site {
         let h = bookmark.host.lowercased()
         if let hit = siteByHost[h] { return hit }
@@ -531,7 +556,7 @@ final class SiteStore {
 
                 if applied {
                     transientInfo = TransientInfo(
-                        message: "Filled icon for \(bookmark.title)"
+                        message: String(localized: "Filled icon for \(bookmark.title)")
                     )
                 }
             } catch {

@@ -12,7 +12,6 @@ struct SiteGridView: View {
     @Binding var editingBookmarkID: FavoriteBookmark.ID?
     
     let onOpenFolder: (FavoriteFolder) -> Void
-    let onOpenBookmark: (FavoriteBookmark) -> Void
     let compact: Bool
     
     private var columns: [GridItem] {
@@ -47,12 +46,6 @@ struct SiteGridView: View {
                             SiteGridCell(
                                 bookmark: bookmark,
                                 editingBookmarkID: $editingBookmarkID
-                            )
-                            .simultaneousGesture(
-                                TapGesture()
-                                    .onEnded {
-                                        onOpenBookmark(bookmark)
-                                    }
                             )
                             
                         case .folder(let folder):

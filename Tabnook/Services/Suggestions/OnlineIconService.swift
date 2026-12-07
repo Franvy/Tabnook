@@ -35,20 +35,20 @@ enum OnlineIconServiceError: LocalizedError {
 }
 
 struct OnlineIconService: Sendable {
+    private static let defaultSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 5
+        configuration.timeoutIntervalForResource = 10
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
+
     private let session: any URLSessioning
     private let parser: WebsiteIconParser
     private let externalProviders: [any ExternalIconProvider]
     
     init(
-        session: any URLSessioning = URLSession(
-            configuration: {
-                let configuration = URLSessionConfiguration.default
-                configuration.timeoutIntervalForRequest = 5
-                configuration.timeoutIntervalForResource = 10
-                configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-                return configuration
-            }()
-        ),
+        session: any URLSessioning = OnlineIconService.defaultSession,
         parser: WebsiteIconParser = WebsiteIconParser(),
         externalProviders: [any ExternalIconProvider] = [
             AppStoreIconProvider(),
@@ -84,15 +84,19 @@ struct OnlineIconService: Sendable {
         websiteURL: URL
     ) -> AsyncThrowingStream<OnlineIconResult, Error> {
         AsyncThrowingStream { continuation in
-            Task {
+            let task = Task {
                 let websiteURL = secureURL(
                     websiteURL
                 )
 
                 do {
+                    try Task.checkCancellation()
+
                     let html = try? await fetchHTML(
                         from: websiteURL
                     )
+
+                    try Task.checkCancellation()
 
                     var candidates: [IconCandidate] = []
 
@@ -125,6 +129,7 @@ struct OnlineIconService: Sendable {
                     )
 
                     for provider in externalProviders {
+                        try Task.checkCancellation()
                         candidates.append(
                             contentsOf: await provider.candidates(
                                 for: websiteURL
@@ -139,11 +144,17 @@ struct OnlineIconService: Sendable {
                     }
 
                     continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish()
                 } catch {
                     continuation.finish(
                         throwing: error
                     )
                 }
+            }
+
+            continuation.onTermination = { _ in
+                task.cancel()
             }
         }
     }
@@ -292,6 +303,7 @@ struct OnlineIconService: Sendable {
                 rankedScore($0) > rankedScore($1)
             })
             .prefix(30) {
+            try Task.checkCancellation()
 
             let candidateURL = secureURL(
                 candidate.url

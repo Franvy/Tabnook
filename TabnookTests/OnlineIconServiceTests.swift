@@ -64,6 +64,71 @@ struct OnlineIconServiceTests {
         #expect(results.count == 1)
         #expect(results[0].url == iconURL)
     }
+
+    @Test
+    func styleMeaningTextResolvesLocalizedLabel() {
+        let paths = SafariPaths(safari: URL(fileURLWithPath: "/tmp/tabnook-test-safari"))
+        let site = Site(host: "example.com", style: .glassSmall, paths: paths)
+        let text = site.styleMeaningText
+        #expect(text.hasPrefix("glassSmall / "))
+        #expect(!text.contains("LocalizedStringResource"))
+    }
+
+    @Test
+    func bookmarksReaderHandlesDuplicateAndEmptyFolders() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tabnook-bookmarks-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let plist: [String: Any] = [
+            "Title": "",
+            "WebBookmarkType": "WebBookmarkTypeList",
+            "Children": [
+                [
+                    "Title": "BookmarksBar",
+                    "WebBookmarkType": "WebBookmarkTypeList",
+                    "Children": [
+                        [
+                            "Title": "Work",
+                            "WebBookmarkType": "WebBookmarkTypeList",
+                            "Children": [
+                                [
+                                    "WebBookmarkType": "WebBookmarkTypeLeaf",
+                                    "URLString": "https://apple.com",
+                                    "URIDictionary": ["title": "Apple"]
+                                ]
+                            ]
+                        ],
+                        [
+                            "Title": "Work",
+                            "WebBookmarkType": "WebBookmarkTypeList",
+                            "Children": []
+                        ],
+                        [
+                            "Title": "EmptyNoChildren",
+                            "WebBookmarkType": "WebBookmarkTypeList"
+                        ]
+                    ]
+                ]
+            ]
+        ]
+
+        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        try data.write(to: tempDir.appendingPathComponent("Bookmarks.plist"))
+
+        let result = try BookmarksReader.loadFavorites(paths: SafariPaths(safari: tempDir))
+        let folders = result.rootItems.compactMap { item -> FavoriteFolder? in
+            if case .folder(let folder) = item { return folder }
+            return nil
+        }
+
+        #expect(folders.count == 3)
+        #expect(Set(folders.map { $0.id }).count == 3)
+        #expect(folders.map { $0.bookmarksBarIndex } == [0, 1, 2])
+        #expect(folders[2].title == "EmptyNoChildren")
+        #expect(folders[2].items.isEmpty)
+    }
 }
 
 private func makeTestPNG() throws -> Data {

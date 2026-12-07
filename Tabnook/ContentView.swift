@@ -1,19 +1,19 @@
 import SwiftUI
 import AppKit
 
-private enum PresentedSheet: Identifiable {
-    case detail(FavoriteBookmark)
-    case folder(FavoriteFolder)
-    case diagnostics(DiagnosticReport)
+private enum PresentedSheet: Identifiable, Equatable {
+    case detail(FavoriteBookmark.ID)
+    case folder(FavoriteFolder.ID)
+    case diagnostics(DiagnosticReport.ID)
 
     var id: String {
         switch self {
-        case .detail(let bookmark):
-            return "detail-\(bookmark.id)"
-        case .folder(let folder):
-            return "folder-\(folder.id)"
-        case .diagnostics(let report):
-            return "diagnostics-\(report.id)"
+        case .detail(let bookmarkID):
+            return "detail-\(bookmarkID)"
+        case .folder(let folderID):
+            return "folder-\(folderID)"
+        case .diagnostics(let reportID):
+            return "diagnostics-\(reportID.uuidString)"
         }
     }
 }
@@ -83,27 +83,53 @@ struct ContentView: View {
             .task(id: diagnosticScopeKey) {
                 store.updateDiagnosticScope(bookmarks: store.favoriteBookmarks)
             }
-            .sheet(item: $presentedSheet) { sheet in
+            .onChange(of: selectedBookmarkID) { _, newID in
+                if let newID {
+                    presentedSheet = .detail(newID)
+                } else if case .detail = presentedSheet {
+                    presentedSheet = nil
+                }
+            }
+            .onChange(of: store.diagnosticReport?.id) { _, newID in
+                if let newID {
+                    presentedSheet = .diagnostics(newID)
+                } else if case .diagnostics = presentedSheet {
+                    presentedSheet = nil
+                }
+            }
+            .sheet(item: $presentedSheet, onDismiss: handleSheetDismiss) { sheet in
                 switch sheet {
-                case .detail(let bookmark):
-                    SiteDetailView(bookmark: bookmark) {
-                        presentedSheet = nil
-                        selectedBookmarkID = nil
+                case .detail(let bookmarkID):
+                    if let bookmark = store.bookmark(withID: bookmarkID) {
+                        SiteDetailView(bookmark: bookmark) {
+                            presentedSheet = nil
+                            selectedBookmarkID = nil
+                        }
+                        .frame(minWidth: 480, minHeight: 500)
+                        .environment(store)
+                    } else {
+                        ContentUnavailableView("Site Not Found", systemImage: "questionmark.app")
+                            .frame(minWidth: 360, minHeight: 240)
                     }
-                    .frame(minWidth: 480, minHeight: 500)
-                    .environment(store)
 
-                case .folder(let folder):
-                    FavoriteFolderView(
-                        folder: folder,
-                        maximumSize: folderSheetMaximumSize,
-                        editingBookmarkID: $selectedBookmarkID
-                    )
+                case .folder(let folderID):
+                    if let folder = store.folder(withID: folderID) {
+                        FavoriteFolderView(
+                            folder: folder,
+                            maximumSize: folderSheetMaximumSize
+                        )
+                        .environment(store)
+                    } else {
+                        ContentUnavailableView("No Favorites", systemImage: "folder")
+                            .frame(minWidth: 360, minHeight: 240)
+                    }
 
-                case .diagnostics(let report):
-                    DiagnosticReportView(report: report) {
-                        presentedSheet = nil
-                        store.diagnosticReport = nil
+                case .diagnostics:
+                    if let report = store.diagnosticReport {
+                        DiagnosticReportView(report: report) {
+                            presentedSheet = nil
+                            store.diagnosticReport = nil
+                        }
                     }
                 }
             }
@@ -135,27 +161,9 @@ struct ContentView: View {
         )
     }
 
-    private var detailPresentedBinding: Binding<Bool> {
-        Binding(
-            get: { selectedBookmarkID != nil },
-            set: { newValue in
-                if !newValue { selectedBookmarkID = nil }
-            }
-        )
-    }
-
-    private var diagnosticReportBinding: Binding<Bool> {
-        Binding(
-            get: { store.diagnosticReport != nil },
-            set: { newValue in
-                if !newValue { store.diagnosticReport = nil }
-            }
-        )
-    }
-
-    private var selectedBookmark: FavoriteBookmark? {
-        guard let selectedBookmarkID else { return nil }
-        return store.favoriteBookmarks.first(where: { $0.id == selectedBookmarkID })
+    private func handleSheetDismiss() {
+        selectedBookmarkID = nil
+        store.diagnosticReport = nil
     }
 
     @ViewBuilder
@@ -192,11 +200,7 @@ struct ContentView: View {
                     items: store.favoriteFolderItems,
                     editingBookmarkID: $selectedBookmarkID,
                     onOpenFolder: { folder in
-                        presentedSheet = .folder(folder)
-                    },
-                    onOpenBookmark: { bookmark in
-                        selectedBookmarkID = bookmark.id
-                        presentedSheet = .detail(bookmark)
+                        presentedSheet = .folder(folder.id)
                     },
                     compact: false
                 )
@@ -387,25 +391,39 @@ private struct RestartSafariButton: View {
             isRunning: isApplying,
             action: restart
         ) {
-            if isApplying {
-                ProgressView()
-                    .controlSize(.small)
-            } else {
-                RocketIconShape()
-                    .stroke(
-                        .primary,
-                        style: StrokeStyle(
-                            lineWidth: 1.5,
-                            lineCap: .round,
-                            lineJoin: .round
+            ZStack {
+                if isApplying {
+                    RestartPulseRing()
+                        .transition(.opacity)
+                    ProgressView()
+                        .controlSize(.small)
+                        .progressViewStyle(.circular)
+                        .transition(.scale(scale: 0.5).combined(with: .opacity))
+                } else {
+                    RocketIconShape()
+                        .stroke(
+                            .primary,
+                            style: StrokeStyle(
+                                lineWidth: 1.5,
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
                         )
-                    )
-                    .frame(
-                        width: 16,
-                        height: 16
-                    )
+                        .frame(
+                            width: 16,
+                            height: 16
+                        )
+                        .transition(
+                            .asymmetric(
+                                insertion: .scale(scale: 0.5).combined(with: .opacity),
+                                removal: .offset(x: 18, y: -18).combined(with: .opacity)
+                            )
+                        )
+                }
             }
+            .animation(.spring(duration: 0.35, bounce: 0.25), value: isApplying)
         }
+        .accessibilityLabel(isApplying ? "Restarting Safari" : "Restart Safari to apply changes")
         .keyboardShortcut(
             "r",
             modifiers: .command

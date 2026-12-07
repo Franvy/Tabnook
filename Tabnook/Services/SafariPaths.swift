@@ -10,7 +10,11 @@ struct SafariPaths: Sendable {
 
     private init() {
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first!
-        safari = library.appendingPathComponent("Safari", isDirectory: true)
+        self.init(safari: library.appendingPathComponent("Safari", isDirectory: true))
+    }
+
+    init(safari: URL) {
+        self.safari = safari
         touchIconCache = safari.appendingPathComponent("Touch Icons Cache", isDirectory: true)
         images = touchIconCache.appendingPathComponent("Images", isDirectory: true)
         db = touchIconCache.appendingPathComponent("TouchIconCacheSettings.db")
