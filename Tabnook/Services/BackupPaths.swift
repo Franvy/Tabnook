@@ -17,16 +17,21 @@ enum BackupPaths {
             .appendingPathComponent(folderName, isDirectory: true)
     }
 
+    static var isSandboxed: Bool {
+        ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    }
+
     static func resolveRootURL() -> (url: URL, isSecurityScoped: Bool) {
         if let bookmarkURL = resolveBookmark() {
-            return (bookmarkURL, true)
+            return (bookmarkURL, isSandboxed)
         }
         return (defaultRootURL(), false)
     }
 
     static func storeBookmark(for url: URL) throws {
+        let options: URL.BookmarkCreationOptions = isSandboxed ? [.withSecurityScope] : []
         let data = try url.bookmarkData(
-            options: [.withSecurityScope],
+            options: options,
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )
@@ -42,16 +47,18 @@ enum BackupPaths {
             return nil
         }
         var isStale = false
+        let resolutionOptions: URL.BookmarkResolutionOptions = isSandboxed ? [.withSecurityScope] : []
+        let creationOptions: URL.BookmarkCreationOptions = isSandboxed ? [.withSecurityScope] : []
         do {
             let url = try URL(
                 resolvingBookmarkData: data,
-                options: [.withSecurityScope],
+                options: resolutionOptions,
                 relativeTo: nil,
                 bookmarkDataIsStale: &isStale
             )
             if isStale {
                 if let refreshed = try? url.bookmarkData(
-                    options: [.withSecurityScope],
+                    options: creationOptions,
                     includingResourceValuesForKeys: nil,
                     relativeTo: nil
                 ) {

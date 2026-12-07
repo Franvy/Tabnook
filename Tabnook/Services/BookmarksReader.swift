@@ -116,33 +116,27 @@ enum BookmarksWriter {
     }
 
     private static func findBookmarkNode(in children: NSArray, matching bookmark: FavoriteBookmark) -> NSMutableDictionary? {
+        let allLeaves = collectLeafNodes(in: children)
+
         if let bookmarkUUID = bookmarkUUID(fromBookmarkID: bookmark.id) {
-            for case let child as NSMutableDictionary in children {
-                guard isLeaf(child) else { continue }
-                if (child["WebBookmarkUUID"] as? String) == bookmarkUUID {
-                    return child
-                }
+            if let hit = allLeaves.first(where: { ($0["WebBookmarkUUID"] as? String) == bookmarkUUID }) {
+                return hit
             }
         }
 
-        if let child = childAtBookmarksBarIndex(bookmark.bookmarksBarIndex, in: children),
-           isLeaf(child),
-           (child["URLString"] as? String) == bookmark.urlString {
-            return child
-        }
-
-        let matchingURLNodes = children.compactMap { rawChild -> NSMutableDictionary? in
-            guard let child = rawChild as? NSMutableDictionary,
-                  isLeaf(child),
-                  (child["URLString"] as? String) == bookmark.urlString
-            else {
-                return nil
-            }
-            return child
+        let matchingURLNodes = allLeaves.filter {
+            ($0["URLString"] as? String) == bookmark.urlString
         }
 
         if matchingURLNodes.count == 1 {
             return matchingURLNodes[0]
+        }
+
+        if let child = childAtBookmarksBarIndex(bookmark.bookmarksBarIndex, in: children),
+           isLeaf(child),
+           (child["URLString"] as? String) == bookmark.urlString,
+           extractTitle(from: child as NSDictionary) == bookmark.title {
+            return child
         }
 
         let matchingTitleNodes = matchingURLNodes.filter {
@@ -153,6 +147,19 @@ enum BookmarksWriter {
         }
 
         return nil
+    }
+
+    private static func collectLeafNodes(in children: NSArray) -> [NSMutableDictionary] {
+        var leaves: [NSMutableDictionary] = []
+        for case let child as NSMutableDictionary in children {
+            if isLeaf(child) {
+                leaves.append(child)
+            } else if (child["WebBookmarkType"] as? String) == "WebBookmarkTypeList",
+                      let subChildren = child["Children"] as? NSArray {
+                leaves.append(contentsOf: collectLeafNodes(in: subChildren))
+            }
+        }
+        return leaves
     }
 
     private static func bookmarkUUID(fromBookmarkID bookmarkID: String) -> String? {

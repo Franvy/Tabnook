@@ -6,11 +6,13 @@ struct ClickOutsideResigner: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
+        context.coordinator.hostView = view
         context.coordinator.updateActive(isActive)
         return view
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.hostView = nsView
         context.coordinator.updateActive(isActive)
     }
 
@@ -23,6 +25,7 @@ struct ClickOutsideResigner: NSViewRepresentable {
     }
 
     final class Coordinator {
+        weak var hostView: NSView?
         private var monitor: Any?
 
         func updateActive(_ active: Bool) {
@@ -34,8 +37,8 @@ struct ClickOutsideResigner: NSViewRepresentable {
         }
 
         fileprivate func install() {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { event in
-                guard let window = event.window else { return event }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+                guard let window = event.window, window === self?.hostView?.window else { return event }
                 let location = event.locationInWindow
                 let hit = window.contentView?.hitTest(location)
                 var node: NSView? = hit

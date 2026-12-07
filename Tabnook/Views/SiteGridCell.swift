@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 struct SiteGridCell: View {
-    static let iconBoxSize: CGFloat = 80
+    static let iconBoxSize: CGFloat = 64
     static let horizontalInset: CGFloat = 8
     static let layoutWidth: CGFloat = iconBoxSize + (horizontalInset * 2)
 
@@ -34,7 +34,6 @@ struct SiteGridCell: View {
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first else { return false }
                 store.acceptDrop(url: url, for: site)
-                store.setStyle(.glassSmall, for: site)
                 NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
                 return true
             } isTargeted: { targeting in
@@ -105,11 +104,10 @@ struct SiteGridCell: View {
                         commitRename()
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(width: Self.layoutWidth)
         }
-        .frame(width: Self.iconBoxSize)
+        .frame(width: Self.layoutWidth)
         .padding(.vertical, 10)
-        .padding(.horizontal, Self.horizontalInset)
         .contentShape(.rect(cornerRadius: 12))
         .background(ClickOutsideResigner(isActive: isRenaming))
     }
@@ -201,7 +199,12 @@ struct SiteGridCell: View {
 
     private func openInSafari() {
         guard let url = URL(string: bookmark.urlString) else { return }
-        NSWorkspace.shared.open(url)
+        if !url.isFileURL,
+           let safariURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SafariProcess.bundleID) {
+            NSWorkspace.shared.open([url], withApplicationAt: safariURL, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private func revealInFinder() {
@@ -253,7 +256,7 @@ private struct CellAccessibility: ViewModifier {
     func body(content: Content) -> some View {
         content
             .accessibilityLabel(Text("\(bookmark.title), host \(bookmark.host)"))
-            .accessibilityHint(Text("Double click to edit this site's icon"))
+            .accessibilityHint(Text("Click to edit this site's icon"))
             .accessibilityAction(named: Text("Rename"), beginRename)
             .accessibilityAction(named: Text("Open in Safari"), openInSafari)
             .accessibilityAction(named: Text("Show Icon File in Finder"), revealInFinder)

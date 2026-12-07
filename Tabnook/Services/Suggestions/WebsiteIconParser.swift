@@ -8,6 +8,55 @@
 import Foundation
 
 struct WebsiteIconParser: Sendable {
+    private static let linkTagRegex = try! NSRegularExpression(
+        pattern: #"<link\s+[^>]*>"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let metaTagRegex = try! NSRegularExpression(
+        pattern: #"<meta\s+[^>]*>"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let attributeRegexes: [String: NSRegularExpression] = {
+        let names = ["rel", "href", "as", "sizes", "property", "name", "itemprop", "content"]
+        var map: [String: NSRegularExpression] = [:]
+        for name in names {
+            map[name] = try! NSRegularExpression(
+                pattern: #"\#(name)\s*=\s*["']([^"']+)["']"#,
+                options: [.caseInsensitive]
+            )
+        }
+        return map
+    }()
+
+    func parse(
+        from html: String,
+        baseURL: URL
+    ) -> (candidates: [IconCandidate], manifestURL: URL?) {
+        let linkResults = parseLinkTags(
+            html,
+            baseURL: baseURL
+        )
+
+        let manifestURL = linkResults
+            .first(where: { $0.source == .manifest })?
+            .url
+
+        var results = linkResults.filter { $0.source != .manifest }
+
+        results += parseMetaTags(
+            html,
+            baseURL: baseURL
+        )
+
+        results += fallbackCandidates(
+            baseURL: baseURL
+        )
+
+        return (deduplicated(results), manifestURL)
+    }
+
     func candidates(
         from html: String,
         baseURL: URL
@@ -50,7 +99,7 @@ struct WebsiteIconParser: Sendable {
         var results: [IconCandidate] = []
 
         for tag in tags(
-            matching: #"<link\s+[^>]*>"#,
+            matching: Self.linkTagRegex,
             in: html
         ) {
             let rel = attribute(
@@ -146,7 +195,7 @@ struct WebsiteIconParser: Sendable {
         var results: [IconCandidate] = []
 
         for tag in tags(
-            matching: #"<meta\s+[^>]*>"#,
+            matching: Self.metaTagRegex,
             in: html
         ) {
             let property = attribute(
@@ -244,17 +293,9 @@ struct WebsiteIconParser: Sendable {
     }
 
     private func tags(
-        matching pattern: String,
+        matching regex: NSRegularExpression,
         in html: String
     ) -> [String] {
-        guard let regex = try? NSRegularExpression(
-            pattern: pattern,
-            options: [.caseInsensitive]
-        )
-        else {
-            return []
-        }
-
         let range = NSRange(
             html.startIndex..<html.endIndex,
             in: html
@@ -277,14 +318,12 @@ struct WebsiteIconParser: Sendable {
         _ name: String,
         in tag: String
     ) -> String? {
-        let pattern =
-            #"\#(name)\s*=\s*["']([^"']+)["']"#
-
-        guard let regex = try? NSRegularExpression(
-            pattern: pattern,
+        let regex = Self.attributeRegexes[name] ?? (try? NSRegularExpression(
+            pattern: #"\#(name)\s*=\s*["']([^"']+)["']"#,
             options: [.caseInsensitive]
-        )
-        else {
+        ))
+
+        guard let regex else {
             return nil
         }
 

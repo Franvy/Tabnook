@@ -7,25 +7,47 @@ struct SiteGridView: View {
         desiredVisualIconSpacing - ((SiteGridCell.layoutWidth - SiteGridCell.iconBoxSize))
     )
     private static let rowSpacing: CGFloat = 12
-    
+
     let items: [FavoriteFolderItem]
     @Binding var editingBookmarkID: FavoriteBookmark.ID?
-    
+
     let onOpenFolder: (FavoriteFolder) -> Void
     let compact: Bool
-    
-    private var columns: [GridItem] {
-        [
-            GridItem(
-                .adaptive(
-                    minimum: SiteGridCell.layoutWidth,
-                    maximum: SiteGridCell.layoutWidth
-                ),
-                spacing: compact ? 8 : Self.columnSpacing
-            )
-        ]
+
+    @State private var containerWidth: CGFloat = 0
+
+    private var horizontalPadding: CGFloat {
+        compact ? 16 : 28
     }
-    
+
+    private var interColumnSpacing: CGFloat {
+        compact ? 8 : Self.columnSpacing
+    }
+
+    private var columnCount: Int {
+        let innerWidth = max(SiteGridCell.layoutWidth, containerWidth - horizontalPadding * 2)
+        return max(
+            1,
+            Int(floor((innerWidth + interColumnSpacing) / (SiteGridCell.layoutWidth + interColumnSpacing)))
+        )
+    }
+
+    private var gridWidth: CGFloat {
+        CGFloat(columnCount) * SiteGridCell.layoutWidth
+            + CGFloat(max(0, columnCount - 1)) * interColumnSpacing
+    }
+
+    private var columns: [GridItem] {
+        Array(
+            repeating: GridItem(
+                .fixed(SiteGridCell.layoutWidth),
+                spacing: interColumnSpacing,
+                alignment: .top
+            ),
+            count: columnCount
+        )
+    }
+
     var body: some View {
         if items.isEmpty {
             ContentUnavailableView(
@@ -38,7 +60,7 @@ struct SiteGridView: View {
                 LazyVGrid(
                     columns: columns,
                     alignment: .leading,
-                    spacing: compact ? 4 : Self.rowSpacing
+                    spacing: compact ? 8 : Self.rowSpacing
                 ) {
                     ForEach(items) { item in
                         switch item {
@@ -47,7 +69,7 @@ struct SiteGridView: View {
                                 bookmark: bookmark,
                                 editingBookmarkID: $editingBookmarkID
                             )
-                            
+
                         case .folder(let folder):
                             FavoriteFolderCell(
                                 folder: folder
@@ -57,10 +79,15 @@ struct SiteGridView: View {
                         }
                     }
                 }
-                .padding(
-                    compact ? 16 : 24
-                )
+                .frame(width: gridWidth)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.vertical, compact ? 16 : 24)
                 .accessibilityElement(children: .contain)
+            }
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.width
+            } action: { newWidth in
+                containerWidth = newWidth
             }
             .scrollIndicators(.hidden)
         }

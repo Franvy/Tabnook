@@ -14,7 +14,13 @@ struct OnlineIconSuggestionsView: View {
     let websiteURL: URL
     let onIconApplied: () -> Void
 
-    @State private var results: [OnlineIconResult] = []
+    private struct LoadedSuggestion: Identifiable {
+        let id: URL
+        let result: OnlineIconResult
+        let image: NSImage
+    }
+
+    @State private var results: [LoadedSuggestion] = []
     @State private var isSearching = false
     @State private var hasSearched = false
     @State private var errorMessage: String?
@@ -50,25 +56,19 @@ struct OnlineIconSuggestionsView: View {
                 ],
                 spacing: 12
             ) {
-                ForEach(results) { result in
+                ForEach(results) { item in
                     Button {
                         store.acceptDrop(
-                            data: result.data,
+                            data: item.result.data,
                             for: site
                         )
 
                         onIconApplied()
                     } label: {
-                        if let image = NSImage(
-                            data: result.data
-                        ) {
-                            Image(nsImage: image)
+                        StandardIconBox(size: 64) {
+                            Image(nsImage: item.image)
                                 .resizable()
-                                .scaledToFit()
-                                .frame(
-                                    width: 64,
-                                    height: 64
-                                )
+                                .scaledToFill()
                         }
                     }
                     .buttonStyle(.plain)
@@ -95,14 +95,20 @@ struct OnlineIconSuggestionsView: View {
         errorMessage = nil
 
         do {
-            for try await result in OnlineIconService()
+            for try await result in OnlineIconService.shared
                 .stream(
                     websiteURL: websiteURL
                 ) {
                 if !results.contains(
                     where: { $0.id == result.id }
-                ) {
-                    results.append(result)
+                ), let image = NSImage(data: result.data) {
+                    results.append(
+                        LoadedSuggestion(
+                            id: result.id,
+                            result: result,
+                            image: image
+                        )
+                    )
                 }
             }
 

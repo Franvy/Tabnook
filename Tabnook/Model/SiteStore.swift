@@ -37,6 +37,7 @@ final class SiteStore {
     private(set) var bookmarksError: String?
     private(set) var bookmarksDiagnostics: BookmarksResult?
     private(set) var iconVersion: UUID = UUID()
+    private(set) var isRestartingSafari = false
     var transientError: TransientError?
     var transientInfo: TransientInfo?
     var diagnosticReport: DiagnosticReport?
@@ -67,6 +68,7 @@ final class SiteStore {
     private var suppressionDrainTask: Task<Void, Never>?
     private var pendingRenames: [FavoriteBookmark.ID: (bookmark: FavoriteBookmark, title: String)] = [:]
     private var renamePersistTask: Task<Void, Never>?
+    private var isPersistingRenames = false
     
     func bookmark(withID id: FavoriteBookmark.ID) -> FavoriteBookmark? {
         favoriteBookmarks.first(where: { $0.id == id })
@@ -148,22 +150,41 @@ final class SiteStore {
     }
     
     private func persistPendingRenames() async {
-        guard !pendingRenames.isEmpty else { return }
+        guard !isPersistingRenames, !pendingRenames.isEmpty else { return }
+        isPersistingRenames = true
+        defer { isPersistingRenames = false }
+
         let pending = pendingRenames
+        pendingRenames.removeAll()
         let paths = store.paths
-        
+
         let wasRunning = await SafariProcess.quit()
         if wasRunning {
             transientInfo = TransientInfo(message: String(localized: "Restarting Safari to apply the new name"))
             for (_, item) in pending {
-                try? BookmarksWriter.renameFavorite(item.bookmark, newTitle: item.title, paths: paths)
+                do {
+                    try BookmarksWriter.renameFavorite(item.bookmark, newTitle: item.title, paths: paths)
+                } catch {
+                    Self.log.error("re-apply rename failed: \(error.localizedDescription, privacy: .public)")
+                }
             }
-        }
-        pendingRenames.removeAll()
-        if wasRunning {
             await SafariProcess.launch()
         }
         loadFavorites()
+
+        if !pendingRenames.isEmpty {
+            scheduleRenamePersist()
+        }
+    }
+
+    func restartSafari() {
+        guard !isRestartingSafari else { return }
+        isRestartingSafari = true
+        Task {
+            await SafariProcess.restart()
+            try? await Task.sleep(for: .milliseconds(600))
+            isRestartingSafari = false
+        }
     }
     
     func load() {
@@ -520,7 +541,9 @@ final class SiteStore {
     }
     
     func fillMissingIcons() async {
-        let service = OnlineIconService()
+        let service = OnlineIconService.shared
+        var missingCount = 0
+        var filledCount = 0
 
         for bookmark in favoriteBookmarks {
             guard
@@ -539,6 +562,8 @@ final class SiteStore {
                 continue
             }
 
+            missingCount += 1
+
             do {
                 var applied = false
 
@@ -555,6 +580,7 @@ final class SiteStore {
                 }
 
                 if applied {
+                    filledCount += 1
                     transientInfo = TransientInfo(
                         message: String(localized: "Filled icon for \(bookmark.title)")
                     )
@@ -562,6 +588,16 @@ final class SiteStore {
             } catch {
                 continue
             }
+        }
+
+        if missingCount == 0 {
+            transientInfo = TransientInfo(
+                message: String(localized: "All favorites already have icons.")
+            )
+        } else if filledCount == 0 {
+            transientInfo = TransientInfo(
+                message: String(localized: "No online icons found.")
+            )
         }
     }
     
@@ -583,6 +619,7 @@ final class SiteStore {
             suppressImagesWatcher()
             iconVersion = UUID()
             recordBackup(host: site.host, md5: site.md5, pngData: pngData, sourceKind: .file)
+            applyNewIconStylePreference(to: site)
         } catch {
             reportTransient(error, context: "Write icon")
         }
@@ -594,9 +631,15 @@ final class SiteStore {
             suppressImagesWatcher()
             iconVersion = UUID()
             recordBackup(host: site.host, md5: site.md5, pngData: pngData, sourceKind: .dropData)
+            applyNewIconStylePreference(to: site)
         } catch {
             reportTransient(error, context: "Write icon")
         }
+    }
+
+    private func applyNewIconStylePreference(to site: Site) {
+        guard let style = NewIconStylePreference.current() else { return }
+        setStyle(style, for: site)
     }
     
     func resetDefaults() {
@@ -669,7 +712,7 @@ final class SiteStore {
             } catch {
                 await MainActor.run {
                     self?.transientError = TransientError(
-                        message: "Set backup folder failed: \(error.localizedDescription)"
+                        message: String(localized: "Set backup folder failed: \(error.localizedDescription)")
                     )
                 }
             }
@@ -757,7 +800,7 @@ final class SiteStore {
                 let rawValueText = rawValue.map(String.init) ?? "missing"
                 let meaning: String
                 if let rawValue, let style = IconStyle.interpreted(from: rawValue) {
-                    meaning = "\(style.debugName) / \(style.localizedLabel)"
+                    meaning = "\(style.debugName) / \(String(localized: style.localizedLabel))"
                 } else if rawValue != nil {
                     meaning = "unknown"
                 } else {

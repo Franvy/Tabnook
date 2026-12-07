@@ -237,10 +237,16 @@ actor BackupStore {
         let newIcons = newRoot.appendingPathComponent(BackupPaths.iconsSubfolder, isDirectory: true)
         let newManifest = newRoot.appendingPathComponent(BackupPaths.manifestFilename)
 
+        let currentNormalized = rootURL.standardizedFileURL.resolvingSymlinksInPath()
+        let newNormalized = newRoot.standardizedFileURL.resolvingSymlinksInPath()
+        let isSameDirectory = currentNormalized == newNormalized
+
         try fm.createDirectory(at: newRoot, withIntermediateDirectories: true)
         try fm.createDirectory(at: newIcons, withIntermediateDirectories: true)
 
-        if migrateExisting {
+        try BackupPaths.storeBookmark(for: newURL)
+
+        if migrateExisting && !isSameDirectory {
             if fm.fileExists(atPath: iconsURL.path) {
                 let contents = (try? fm.contentsOfDirectory(at: iconsURL, includingPropertiesForKeys: nil)) ?? []
                 for item in contents {
@@ -256,14 +262,14 @@ actor BackupStore {
             }
         }
 
-        try BackupPaths.storeBookmark(for: newURL)
-
         if isSecurityScoped {
             rootURL.stopAccessingSecurityScopedResource()
         }
         rootURL = newURL
-        isSecurityScoped = true
-        _ = newURL.startAccessingSecurityScopedResource()
+        isSecurityScoped = BackupPaths.isSandboxed
+        if isSecurityScoped {
+            _ = newURL.startAccessingSecurityScopedResource()
+        }
     }
 
     func resetToDefaultRoot() throws {

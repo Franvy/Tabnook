@@ -37,14 +37,19 @@ struct WikimediaLogoProvider: ExternalIconProvider {
             "\(name) app icon"
         ]
 
-        var results: [IconCandidate] = []
+        let results = await withTaskGroup(of: [IconCandidate].self) { group in
+            for query in queries {
+                group.addTask {
+                    guard !Task.isCancelled else { return [] }
+                    return await search(query: query)
+                }
+            }
 
-        for query in queries {
-            results.append(
-                contentsOf: await search(
-                    query: query
-                )
-            )
+            var combined: [IconCandidate] = []
+            for await batch in group {
+                combined.append(contentsOf: batch)
+            }
+            return combined
         }
 
         var seen = Set<URL>()
@@ -91,7 +96,11 @@ struct WikimediaLogoProvider: ExternalIconProvider {
             ),
             URLQueryItem(
                 name: "iiprop",
-                value: "url"
+                value: "url|size"
+            ),
+            URLQueryItem(
+                name: "iiurlwidth",
+                value: "512"
             ),
             URLQueryItem(
                 name: "format",
@@ -114,11 +123,23 @@ struct WikimediaLogoProvider: ExternalIconProvider {
         }
 
         return response.query?.pages.values.compactMap { page in
+            guard let info = page.imageinfo?.first else {
+                return nil
+            }
+
+            if let width = info.width,
+               let height = info.height,
+               width != height {
+                return nil
+            }
+
+            let preferredURLString = info.thumburl ?? info.url
+            let lowercased = preferredURLString.lowercased()
+
             guard
-                let imageURL = page.imageinfo?.first?.url,
-                !imageURL.lowercased().contains(".pdf"),
-                !imageURL.lowercased().contains(".svg"),
-                let url = URL(string: imageURL)
+                !lowercased.contains(".pdf"),
+                !lowercased.contains(".svg"),
+                let url = URL(string: preferredURLString)
             else {
                 return nil
             }
@@ -127,7 +148,8 @@ struct WikimediaLogoProvider: ExternalIconProvider {
                 url: url,
                 source: .wikimedia,
                 score: 450,
-                confidence: 70
+                confidence: 70,
+                declaredSize: info.thumbwidth ?? info.width
             )
         } ?? []
     }
@@ -146,5 +168,9 @@ private struct WikimediaResponse: Decodable {
 
     struct ImageInfo: Decodable {
         let url: String
+        let thumburl: String?
+        let width: Int?
+        let height: Int?
+        let thumbwidth: Int?
     }
 }

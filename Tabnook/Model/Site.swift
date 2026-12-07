@@ -36,6 +36,17 @@ enum IconStyle: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum NewIconStylePreference {
+    static let storageKey = "newIconStyle"
+    static let keepExistingValue = -1
+
+    /// The style applied after a custom icon is added, or `nil` to leave the site's style unchanged.
+    static func current(in defaults: UserDefaults = .standard) -> IconStyle? {
+        guard defaults.object(forKey: storageKey) != nil else { return nil }
+        return IconStyle(rawValue: defaults.integer(forKey: storageKey))
+    }
+}
+
 struct Site: Identifiable, Hashable, Sendable {
     let host: String
     let md5: String

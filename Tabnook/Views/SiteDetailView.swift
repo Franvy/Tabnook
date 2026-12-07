@@ -177,13 +177,6 @@ struct SiteDetailView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-
-            if site.needsStyleHint {
-                Text(unknownStyleHint(for: site))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
         }
     }
 
@@ -289,12 +282,9 @@ struct SiteDetailView: View {
                         .font(.title2)
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
-                    Text("Drop a PNG, JPEG, or TIFF here")
+                    Text("Drop image or click to choose")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Text("or click to choose a file")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
                 }
             }
             .overlay {
@@ -388,18 +378,6 @@ struct SiteDetailView: View {
         Binding(
             get: { site.style },
             set: { store.setStyle($0, for: site) }
-        )
-    }
-
-    private func unknownStyleHint(for site: Site) -> String {
-        if site.rawStyleValue == nil {
-            return String(
-                localized: "This favorite currently has no matching cache_settings row. The segmented control shows a fallback value; picking any style writes the corresponding code back to the database."
-            )
-        }
-
-        return String(
-            localized: "This code has no mapping yet. The segmented control shows an editable fallback value; picking any style changes the database value to 0, 1, or 3."
         )
     }
 

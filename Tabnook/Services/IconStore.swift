@@ -227,6 +227,7 @@ struct IconStore: Sendable {
         guard open == SQLITE_OK else {
             throw IconStoreError.cannotOpenDatabase(String(cString: sqlite3_errmsg(db)))
         }
+        sqlite3_busy_timeout(db, 3000)
 
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
@@ -261,6 +262,7 @@ struct IconStore: Sendable {
         guard open == SQLITE_OK else {
             throw IconStoreError.cannotOpenDatabase(String(cString: sqlite3_errmsg(db)))
         }
+        sqlite3_busy_timeout(db, 3000)
 
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
@@ -301,6 +303,7 @@ struct IconStore: Sendable {
         guard open == SQLITE_OK else {
             throw IconStoreError.cannotOpenDatabase(String(cString: sqlite3_errmsg(db)))
         }
+        sqlite3_busy_timeout(db, 3000)
 
         let placeholders = Array(repeating: "?", count: uniqueHosts.count).joined(separator: ", ")
         let sql = "SELECT host, transparency_analysis_result FROM cache_settings WHERE host IN (\(placeholders))"
@@ -344,6 +347,7 @@ struct IconStore: Sendable {
         guard sqlite3_open_v2(paths.db.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
             throw IconStoreError.cannotOpenDatabase(String(cString: sqlite3_errmsg(db)))
         }
+        sqlite3_busy_timeout(db, 3000)
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -361,6 +365,7 @@ struct IconStore: Sendable {
             let destination = paths.iconURL(forMD5: site.md5)
             let normalizedData = try IconImageProcessor.normalizedPNGData(from: source)
             let fm = FileManager.default
+            try fm.createDirectory(at: paths.images, withIntermediateDirectories: true)
             if fm.fileExists(atPath: destination.path) {
                 try fm.removeItem(at: destination)
             }
@@ -376,6 +381,7 @@ struct IconStore: Sendable {
             let destination = paths.iconURL(forMD5: site.md5)
             let normalizedData = try IconImageProcessor.normalizedPNGData(from: data)
             let fm = FileManager.default
+            try fm.createDirectory(at: paths.images, withIntermediateDirectories: true)
             if fm.fileExists(atPath: destination.path) {
                 try fm.removeItem(at: destination)
             }
@@ -388,6 +394,7 @@ struct IconStore: Sendable {
     func restoreIconFile(from backup: URL, to target: URL) throws {
         try withUnlockedImages {
             let fm = FileManager.default
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             if fm.fileExists(atPath: target.path) {
                 try fm.removeItem(at: target)
             }
@@ -429,6 +436,9 @@ struct IconStore: Sendable {
     }
 
     func imagesAreLocked() throws -> Bool {
+        guard FileManager.default.fileExists(atPath: paths.images.path) else {
+            return false
+        }
         let attributes = try FileManager.default.attributesOfItem(atPath: paths.images.path)
         return attributes[.immutable] as? Bool ?? false
     }

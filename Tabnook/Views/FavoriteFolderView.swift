@@ -89,19 +89,7 @@ struct FavoriteFolderView: View {
                 .buttonStyle(.plain)
             }
             if showsCloseButton {
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 24, height: 24)
-                        .background(
-                            Circle()
-                                .fill(.regularMaterial)
-                        )
-                }
-                .buttonStyle(.plain)
-                .help("Close")
+                closeButton
             }
             
             Text(title)
@@ -109,11 +97,32 @@ struct FavoriteFolderView: View {
                 .fontWeight(.semibold)
             
             Spacer()
+
+            if !showsCloseButton {
+                closeButton
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 12)
     }
     
+    private var closeButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 24, height: 24)
+                .background(
+                    Circle()
+                        .fill(.regularMaterial)
+                )
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .help("Close")
+    }
+
     private var currentFolder: FavoriteFolder {
         if let top = folderStack.last {
             return store.folder(withID: top.folder.id) ?? top.folder
