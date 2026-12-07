@@ -6,6 +6,29 @@
         <description>Tabnook release feed</description>
         <language>en</language>
         <item>
+            <title>1.3.0</title>
+            <pubDate>Mon, 07 Dec 2026 03:13:41 +0000</pubDate>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[
+                <h3>What's new</h3>
+                <ul>
+                    <li><strong>Online icon suggestions &amp; batch completion</strong>: search and preview online icons with progressive streaming across website favicons, App Store, and Wikimedia logo providers, plus batch completion for favorites missing custom icons.</li>
+                    <li><strong>Safari-style favorite folders</strong>: browse nested folders in Safari Favorites with multi-icon folder previews and in-app navigation.</li>
+                    <li><strong>Local file favorites</strong>: view and customize icons for local file bookmarks.</li>
+                    <li><strong>Multi-language localization</strong>: English, Simplified Chinese (简体中文), and German (Deutsch), plus an in-app Language picker with one-click relaunch.</li>
+                    <li><strong>Appearance &amp; Settings polish</strong>: System / Light / Dark theme switching, default New Icon Style preference, unified titlebar with adaptive window sizing, and a confirmation alert before Reset to Default Icons.</li>
+                    <li><strong>Reliability improvements</strong>: SQLite busy timeout, safer backup bookmark handling, and automatic creation of missing Touch Icons cache directories.</li>
+                </ul>
+            ]]></description>
+            <enclosure
+                url="https://github.com/Franvy/Tabnook/releases/download/v1.3.0/Tabnook-1.3.0.dmg"
+                sparkle:edSignature="5YTQnLhbtd3azg6lS1xiFDvmjGWFpsFIlUsjnbgul7PKx/+hJLu0f+L87KItLIZN6ZW1rstfPZvj/vxs/HjYDQ=="
+                length="5216235"
+                type="application/octet-stream" />
+        </item>
+        <item>
             <title>1.2.4</title>
             <pubDate>Sun, 31 May 2026 15:03:50 +0000</pubDate>
             <sparkle:version>7</sparkle:version>
